@@ -1,0 +1,22 @@
+{
+  "name": "skybound-odyssey",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SKYBOUND · 天际漫游 — 开放世界 3D 飞行探索游戏",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "probe": "tsx scripts/probe.ts"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "tsx": "^4.21.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

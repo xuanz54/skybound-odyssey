@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0a1424" />
+    <meta name="description" content="SKYBOUND · 天际漫游 — 驾驶飞机自由探索雪山、雨林、群岛、都市与沙漠的无缝开放世界。" />
+    <title>SKYBOUND · 天际漫游</title>
+    <script type="module" crossorigin src="./assets/index-CGGSvsrn.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DbaTZ9D9.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="SKYBOUND 3D 世界"></canvas>
+      <div id="cinematic-bars" aria-hidden="true"><i></i><i></i></div>
+      <div id="ui-root"></div>
+      <div id="loading-screen">
+        <div class="loading-inner">
+          <div class="loading-mark">
+            <svg viewBox="0 0 120 64" width="120" height="64" aria-hidden="true">
+              <path d="M4 38 112 8 72 44 48 62 44 40Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M44 40 112 8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </div>
+          <div class="loading-brand">SKYBOUND</div>
+          <div class="loading-sub">天 际 漫 游</div>
+          <div class="loading-bar"><i id="loading-progress"></i></div>
+          <div class="loading-status" id="loading-status">正在编织天空与大地…</div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
