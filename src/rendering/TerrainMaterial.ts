@@ -36,6 +36,19 @@ export function createTerrainMaterial(detailTex: THREE.Texture): THREE.MeshStand
          float wW = clamp(vMat.w, 0.0, 1.0);
          float organic = (nA.g - 0.5) * 0.38 + (nB.r - 0.5) * 0.28 + (nA.b - 0.5) * 0.16;
          vec3 tinted = diffuseColor.rgb * (1.0 + organic * wG);
+         // macro land tint: sun-bleached meadows vs. deeper moors at 250-750 m scales
+         vec4 nM = texture2D(uDetailTex, wuv * 0.00135 + vec2(0.17, 0.43));
+         vec4 nD = texture2D(uDetailTex, wuv * 0.0041 + vec2(0.61, 0.11));
+         float macro = (nM.b - 0.5) * 0.7 + (nD.g - 0.5) * 0.45;
+         vec3 warmTint = vec3(1.09, 1.015, 0.83);
+         vec3 coolTint = vec3(0.86, 0.985, 1.0);
+         vec3 macroTint = mix(coolTint, warmTint, smoothstep(0.34, 0.68, nM.a * 0.55 + nD.b * 0.45));
+         float wLand = clamp(wG + wS * 0.7, 0.0, 1.0);
+         tinted *= mix(vec3(1.0), macroTint, wLand * 0.78);
+         tinted *= 1.0 + macro * 0.22 * wLand;
+         // fine turf grain so the near field never looks like flat vinyl
+         float fine = texture2D(uDetailTex, wuv * 0.31).r - 0.5;
+         tinted *= 1.0 + fine * 0.13 * wG;
          // forest floor clumps / dappled canopy shadow feel
          tinted *= mix(1.0, 0.86 + 0.28 * nB.g, wG * 0.55);
          // stratified rock on slopes
@@ -56,6 +69,6 @@ export function createTerrainMaterial(detailTex: THREE.Texture): THREE.MeshStand
         `,
       );
   };
-  mat.customProgramCacheKey = () => 'skybound-terrain-v3';
+  mat.customProgramCacheKey = () => 'skybound-terrain-v4';
   return mat;
 }

@@ -34,43 +34,50 @@ uniform float uUnder;
 uniform float uFlash;
 varying vec3 vWorldPos;
 
-float fbmC(vec2 p) {
-  return texture2D(uNoiseTex, p).g * 0.5
-       + texture2D(uNoiseTex, p * 2.07 + vec2(0.13, 0.57)).r * 0.25
-       + texture2D(uNoiseTex, p * 4.13 + vec2(0.41, 0.19)).b * 0.15
-       + texture2D(uNoiseTex, p * 8.31 + vec2(0.73, 0.33)).a * 0.10;
+float billow(vec2 p) {
+  float n = texture2D(uNoiseTex, p).r * 0.56
+          + texture2D(uNoiseTex, p * 2.0 + vec2(0.19, 0.63)).g * 0.29
+          + texture2D(uNoiseTex, p * 4.0 + vec2(0.47, 0.21)).b * 0.15;
+  return n;
 }
 
 void main() {
   float dist = length(vWorldPos - uCamPos);
-  vec2 wind = vec2(0.86, 0.33) * uTime * (0.35 + uWind * 1.4);
+  // slow wind drift measured in world metres per second
+  vec2 wind = vec2(0.92, 0.38) * uTime * (0.00022 * (0.4 + uWind * 1.6));
   vec2 p = vWorldPos.xz * uScale + wind;
-  // domain warp for billowy, non-repeating shapes
-  vec2 w = vec2(texture2D(uNoiseTex, p * 0.57 + vec2(0.2, 0.1)).r, texture2D(uNoiseTex, p * 0.57 + vec2(0.6, 0.4)).g) - 0.5;
-  vec2 q = p + w * 0.62;
-  float d = fbmC(q) + (w.x + w.y) * 0.035;
-  float thr = mix(0.64, 0.36, clamp(uCoverage, 0.0, 1.0)) + uThreshold;
-  float dens = smoothstep(thr, thr + 0.15, d);
+  // gentle domain warp keeps shapes organic without marbling
+  vec2 w = texture2D(uNoiseTex, p * 0.5 + vec2(0.13, 0.41)).ab - 0.5;
+  vec2 q = p + w * 0.17;
+  float d = billow(q);
+  float cover = clamp(uCoverage, 0.0, 1.0);
+  float thr = mix(0.70, 0.31, cover) + uThreshold;
+  float dens = smoothstep(thr - 0.03, thr + 0.22, d);
+  // soften cloud rims so the deck breaks into wisps
+  dens *= smoothstep(thr - 0.02, thr + 0.1, d);
   if (dens < 0.004) discard;
 
-  // fake directional lighting using density gradient toward the sun
-  vec2 so = normalize(uSunDir.xz + vec2(1e-4)) * 0.055;
-  float d2 = fbmC(q + so);
-  float lit = clamp(0.5 + (d - d2) * 5.2 + uSunDir.y * 0.3, 0.0, 1.0);
-  float edgeGlow = smoothstep(thr, thr + 0.07, d) * (1.0 - smoothstep(thr + 0.07, thr + 0.22, d));
-  vec3 litCol = uLitColor + uSunColor * 0.1 * max(uSunDir.y, 0.0);
-  vec3 col = mix(uShadowColor, litCol, lit);
-  col += uSunColor * edgeGlow * 0.16 * max(uSunDir.y, 0.0);
-  // underside of a cloud deck seen from below
-  col = mix(col, uShadowColor * 0.88 + uFogColor * 0.12, uUnder * 0.58);
-  col += uSunColor * edgeGlow * (1.0 - uUnder) * 0.1;
+  // directional lighting from a density gradient toward the sun
+  vec2 so = normalize(uSunDir.xz + vec2(1e-4)) * 0.03;
+  float d2 = billow(q + so);
+  float sunUp = max(uSunDir.y, 0.0);
+  float lit = clamp(0.46 + (d - d2) * 7.4 + (d - thr) * 0.72 + uSunDir.y * 0.22, 0.0, 1.0);
+  // thick interior body sits a touch darker than sunlit crests
+  float body = smoothstep(thr + 0.03, thr + 0.36, d);
+  lit = mix(lit, lit * 0.84, body * 0.55);
+  float edgeGlow = smoothstep(thr, thr + 0.045, d) * (1.0 - smoothstep(thr + 0.045, thr + 0.2, d));
+  vec3 litCol = uLitColor + uSunColor * (0.07 + 0.13 * sunUp);
+  vec3 col = mix(uShadowColor * 0.86, litCol, lit);
+  col += uSunColor * edgeGlow * 0.2 * (0.25 + sunUp);
+  // cloud deck seen from below
+  col = mix(col, uShadowColor * 0.8 + uFogColor * 0.2, uUnder * 0.62);
 
   float fogF = 1.0 - exp(-pow(uFogDensity * 0.72 * dist, 2.0));
   col = mix(col, uFogColor, fogF * 0.96);
   col += vec3(0.6, 0.72, 1.0) * uFlash * 0.5 * (0.4 + 0.6 * lit);
 
   float radial = length(vWorldPos.xz - uCamPos.xz);
-  float edge = 1.0 - smoothstep(20500.0, 28500.0, radial);
+  float edge = 1.0 - smoothstep(21000.0, 29000.0, radial);
   // soften right above/below the layer so crossing it feels like mist rather than a hard sheet
   float vertFade = smoothstep(25.0, 140.0, abs(uCamPos.y - vWorldPos.y));
   float alpha = dens * uOpacity * edge * mix(0.72, 1.0, vertFade);
@@ -141,10 +148,10 @@ void main() {
   vec4 t = texture2D(uPuffTex, uv);
   float alpha = t.a * vAlpha * uOpacity;
   if (alpha < 0.004) discard;
-  // inner self-shadowing comes from the puff's monochrome shade channel
-  float lit = clamp(0.5 + (t.r - 0.5) * 1.15 + vLight, 0.0, 1.0);
+  // inner self-shadowing comes from the puff's baked light channel
+  float lit = clamp(0.48 + (t.r - 0.5) * 1.24 + vLight, 0.0, 1.0);
   vec3 col = mix(uShadowColor, uLitColor, lit);
-  col += uSunColor * pow(lit, 4.0) * 0.1;
+  col += uSunColor * pow(lit, 3.2) * 0.12;
   col += vec3(0.62, 0.74, 1.0) * uFlash * 0.45;
   float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
   col = mix(col, uFogColor, fogF);
@@ -190,8 +197,8 @@ export class CloudSystem {
     this.detailTex = detailTex;
     this.group.name = 'clouds';
     scene.add(this.group);
-    this.sea = makeLayerMat(detailTex, { y: CLOUD_SEA_Y, scale: 0.000115, threshold: 0, opacity: 0.94 });
-    this.high = makeLayerMat(detailTex, { y: 6400, scale: 0.000048, threshold: 0.035, opacity: 0.42 });
+    this.sea = makeLayerMat(detailTex, { y: CLOUD_SEA_Y, scale: 0.00008, threshold: 0, opacity: 0.94 });
+    this.high = makeLayerMat(detailTex, { y: 6400, scale: 0.000042, threshold: 0.035, opacity: 0.42 });
     this.high.mesh.renderOrder = 2;
     this.group.add(this.sea.mesh, this.high.mesh);
 
@@ -283,8 +290,8 @@ export class CloudSystem {
       u.uUnder.value = camPos.y < layerY ? 1 : 0;
       u.uFlash.value = env.flash;
     };
-    commonColor(this.sea.mat, { scale: 0.000115, threshold: 0, opacity: 0.95 }, CLOUD_SEA_Y, false);
-    commonColor(this.high.mat, { scale: 0.000048, threshold: 0.035, opacity: 0.36 + w.overcast * 0.18 }, 6400, true);
+    commonColor(this.sea.mat, { scale: 0.00008, threshold: 0, opacity: 0.95 }, CLOUD_SEA_Y, false);
+    commonColor(this.high.mat, { scale: 0.000042, threshold: 0.035, opacity: 0.36 + w.overcast * 0.18 }, 6400, true);
     this.sea.mesh.position.set(camPos.x, CLOUD_SEA_Y, camPos.z);
     this.high.mesh.position.set(camPos.x, 6400, camPos.z);
 

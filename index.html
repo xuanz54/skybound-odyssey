@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a1424" />
+    <meta name="theme-color" content="#05080c" />
     <meta name="description" content="SKYBOUND · 天际漫游 — 驾驶飞机自由探索雪山、雨林、群岛、都市与沙漠的无缝开放世界。" />
     <title>SKYBOUND · 天际漫游</title>
   </head>
@@ -13,17 +13,20 @@
       <div id="cinematic-bars" aria-hidden="true"><i></i><i></i></div>
       <div id="ui-root"></div>
       <div id="loading-screen">
+        <div class="loading-grid" aria-hidden="true"></div>
         <div class="loading-inner">
           <div class="loading-mark">
-            <svg viewBox="0 0 120 64" width="120" height="64" aria-hidden="true">
-              <path d="M4 38 112 8 72 44 48 62 44 40Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M44 40 112 8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <svg viewBox="0 0 120 120" width="92" height="92" aria-hidden="true">
+              <circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-width=".7" opacity=".4"/>
+              <circle cx="60" cy="60" r="36" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="1 4" opacity=".7"/>
+              <path d="M60 12 66 54 108 60 66 66 60 108 54 66 12 60 54 54Z" fill="none" stroke="currentColor" stroke-width="1.1"/>
+              <path d="M60 32 63 57 88 60 63 63 60 88 57 63 32 60 57 57Z" fill="currentColor" opacity=".9"/>
             </svg>
           </div>
           <div class="loading-brand">SKYBOUND</div>
-          <div class="loading-sub">天 际 漫 游</div>
+          <div class="loading-sub">天际漫游 · OPEN WORLD FLIGHT ATLAS</div>
           <div class="loading-bar"><i id="loading-progress"></i></div>
-          <div class="loading-status" id="loading-status">正在编织天空与大地…</div>
+          <div class="loading-status" id="loading-status">正在准备世界…</div>
         </div>
       </div>
     </div>

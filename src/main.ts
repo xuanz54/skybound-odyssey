@@ -13,21 +13,21 @@ import { renderWorldMap } from './world/MapRenderer';
 import { ChunkManager } from './world/Chunks';
 import { WorldFeatures } from './world/Features';
 import {
-  createCloudPuffTexture, createDetailTexture, createGlowTexture, createMistTexture,
+  createCloudNoiseTexture, createCloudPuffTexture, createDetailTexture, createGlowTexture, createMistTexture,
 } from './rendering/textures';
-import { SkySystem, type Environment } from './rendering/Sky';
+import { SkySystem, computeCelestial, type Environment } from './rendering/Sky';
 import { CloudSystem } from './rendering/Clouds';
 import { WaterSystem } from './rendering/Water';
 import { PrecipitationFX } from './rendering/WeatherFX';
 import {
   WeatherSystem, WEATHER_DEFS, WEATHER_ORDER, type WeatherType, type WeatherValues,
 } from './systems/Weather';
-import { AircraftModel } from './aircraft/AircraftModel';
+import { AircraftModel, renderAircraftThumbnails } from './aircraft/AircraftModel';
 import { FlightModel, EMPTY_INPUT, groundSurfaceAt, type FlightInput, type FlightSave } from './aircraft/FlightModel';
 import { CameraRig, cameraModeLabel } from './camera/CameraRig';
 import { AudioEngine, type AudioFlightData } from './audio/AudioEngine';
 import {
-  UI, formatHour, phaseName,
+  UI, formatHour, phaseKeyFromHour, phaseName,
   type HudState, type MapOpenState, type MenuInfo, type UISettings, type UIHandlers, type MapContext,
 } from './ui/UI';
 
@@ -298,12 +298,13 @@ async function boot(): Promise<void> {
   await nextFrame();
 
   const detailTex = createDetailTexture(256);
-  const puffTex = createCloudPuffTexture(128, 7);
+  const cloudTex = createCloudNoiseTexture(256);
+  const puffTex = createCloudPuffTexture(256, 7);
   const glowTex = createGlowTexture(128, 0.15);
   const mistTex = createMistTexture(128, 4);
 
   const sky = new SkySystem(scene);
-  const clouds = new CloudSystem(scene, detailTex, puffTex);
+  const clouds = new CloudSystem(scene, cloudTex, puffTex);
   const water = new WaterSystem(scene, detailTex, worldData.texture);
   const precip = new PrecipitationFX(scene);
   const chunks = new ChunkManager(scene, detailTex, settings.quality);
@@ -364,6 +365,8 @@ async function boot(): Promise<void> {
       aircraftName: preset.name,
       hour: formatHour(currentHour),
       weather: WEATHER_DEFS[weather.type].name,
+      weatherType: weather.type,
+      phaseKey: phaseKeyFromHour(currentHour),
       discovered: discovered.size,
       total: pois.length,
       flights: stats.flights,
@@ -457,6 +460,8 @@ async function boot(): Promise<void> {
       phase: phaseName(currentHour),
       weatherName: wdef.name,
       weatherIcon: wdef.icon,
+      weatherType: weather.type,
+      phaseKey: phaseKeyFromHour(currentHour),
       speed: flight.speed * 3.6,
       altitudeMSL: flight.altitudeMSL,
       altitudeAGL: flight.altitudeAGL,
@@ -1135,6 +1140,11 @@ async function boot(): Promise<void> {
   ui.setSettings(getUISettings());
   ui.setFoundSet(discovered);
   ui.setActiveAircraft(aircraftId);
+  try {
+    ui.setAircraftThumbnails(renderAircraftThumbnails(glowTex, AIRCRAFT_PRESETS, 900, 520));
+  } catch (err) {
+    console.warn('[SKYBOUND] hangar thumbnails unavailable', err);
+  }
 
   // --------------------------------------------------------------- first setup
   const initialWeather: WeatherType = settings.weather === 'auto'
@@ -1376,8 +1386,9 @@ async function boot(): Promise<void> {
     const inputRoll = simActive && !flight.crashed ? (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) : 0;
     const inputPitch = simActive && !flight.crashed ? (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) : 0;
     const inputYaw = simActive && !flight.crashed ? (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) : 0;
-    // Night factor is needed for lights; approximate it from current hour before the full env update.
-    const nightApprox = clamp(1 - smoothstep(-4, 6, Math.sin(((currentHour - 6) / 24) * Math.PI * 2) * 0.9), 0, 1);
+    // Light level for nav/beacon/landing lamps follows the real solar elevation.
+    const sunY = computeCelestial(currentHour).sunDir.y;
+    const nightApprox = 1 - smoothstep(-0.17, 0.02, sunY);
     model.update(dt, {
       throttle: phase === 'playing' ? flight.throttle : 0.015,
       speed: phase === 'playing' ? flight.speed : 0,

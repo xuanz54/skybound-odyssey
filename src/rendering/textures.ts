@@ -63,38 +63,97 @@ export function createDetailTexture(size = 256): THREE.DataTexture {
   return tex;
 }
 
-/** Fluffy cumulus puff sprite (alpha mask + white RGB). */
-export function createCloudPuffTexture(size = 128, seed = 1): THREE.CanvasTexture {
+/**
+ * Four-channel tileable cloud noise. Each channel is a contrast-normalised fbm field:
+ * R: large billows (period 3, 5 octaves) · G: medium detail (period 6, 4 oct) ·
+ * B: fine wisps (period 12, 3 oct) · A: alternate large field for domain warping.
+ */
+export function createCloudNoiseTexture(size = 256): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const defs: Array<[number, number, number]> = [
+    [3, 5, 2311],
+    [6, 4, 2312],
+    [12, 3, 2313],
+    [5, 4, 2314],
+  ];
+  for (let c = 0; c < 4; c++) {
+    const [base, oct, seed] = defs[c];
+    const field = new Float32Array(size * size);
+    let mn = Infinity, mx = -Infinity;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const val = tileFbm(x / size, v, base, oct, seed);
+        field[y * size + x] = val;
+        if (val < mn) mn = val;
+        if (val > mx) mx = val;
+      }
+    }
+    const inv = 1 / Math.max(1e-5, mx - mn);
+    for (let i = 0; i < size * size; i++) {
+      data[i * 4 + c] = Math.round(clamp((field[i] - mn) * inv, 0, 1) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Cumulus puff sprite: flat-based cluster of soft lobes eroded by two fbm octaves.
+ * RGB stores baked self-shadowing (top bright, underside cool-dark); A is coverage.
+ */
+export function createCloudPuffTexture(size = 256, seed = 1): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(size, size);
-  // Several overlapping soft lobes give a cauliflower silhouette.
-  const lobes: Array<[number, number, number, number]> = [];
   let s = seed * 9301 + 49297;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = 0; i < 11; i++) {
-    const ang = rnd() * Math.PI * 2;
-    const rad = Math.pow(rnd(), 0.7) * 0.23;
-    lobes.push([0.5 + Math.cos(ang) * rad, 0.5 + Math.sin(ang) * rad * 0.72, 0.17 + rnd() * 0.16, 0.9 + rnd() * 0.2]);
+  const lobes: Array<[number, number, number, number]> = [];
+  // lower row of lobes gives a fairly flat cloud base
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const cx = 0.25 + t * 0.5 + (rnd() - 0.5) * 0.05;
+    const cy = 0.57 + (rnd() - 0.5) * 0.04 - Math.sin(t * Math.PI) * 0.04;
+    lobes.push([cx, cy, 0.125 + rnd() * 0.06, 0.95]);
   }
-  lobes.push([0.5, 0.5, 0.33, 1.2]);
+  // crown bumps
+  for (let i = 0; i < 10; i++) {
+    const ang = rnd() * Math.PI * 2;
+    const rad = Math.pow(rnd(), 0.8) * 0.2;
+    lobes.push([0.5 + Math.cos(ang) * rad, 0.45 + Math.sin(ang) * rad * 0.6, 0.095 + rnd() * 0.11, 0.88 + rnd() * 0.22]);
+  }
+  lobes.push([0.5, 0.49, 0.3, 1.18]);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = (x + 0.5) / size;
       const v = (y + 0.5) / size;
-      let density = 0;
+      let dens = 0;
       for (const [cx, cy, cr, strength] of lobes) {
-        const d = Math.hypot(u - cx, (v - cy) * 1.15) / cr;
-        density = Math.max(density, (1 - smoothstep(0.3, 1.0, d)) * strength);
+        const d = Math.hypot(u - cx, (v - cy) * 1.16) / cr;
+        dens = Math.max(dens, (1 - smoothstep(0.22, 1.0, d)) * strength);
       }
-      const n = fbm2(u * 7 + seed * 3.1, v * 7 - seed * 1.7, 4, seed + 31);
-      const rim = Math.hypot(u - 0.5, v - 0.52) * 2;
-      let alpha = clamp(density * (0.72 + n * 0.6) - rim * 0.18, 0, 1);
-      alpha = smoothstep(0.04, 0.72, alpha);
-      const shade = 0.78 + 0.3 * fbm2(u * 5 + 2, v * 5 + 9, 3, seed + 13);
+      // flattened underside
+      dens *= 1 - smoothstep(0.6, 0.86, v) * 0.9;
+      const n1 = fbm2(u * 6 + seed * 3.1, v * 6 - seed * 1.7, 4, seed + 31);
+      const n2 = fbm2(u * 15 - seed * 1.3, v * 15 + seed * 2.1, 3, seed + 57);
+      let alpha = dens * (0.66 + n1 * 0.52 + n2 * 0.22) - 0.085;
+      alpha = smoothstep(0.03, 0.58, alpha);
+      const rim = Math.hypot(u - 0.5, (v - 0.52) * 1.06) * 2;
+      alpha *= 1 - smoothstep(0.8, 0.98, rim);
+      // baked self-shadow: sunlit crown fading into a soft blue-grey base
+      let shade = 0.34 + (1 - v) * 0.56 + (n1 - 0.5) * 0.42 + (n2 - 0.5) * 0.16 - (1 - dens) * 0.12;
+      shade = clamp(shade, 0, 1);
       const i = (y * size + x) * 4;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(clamp(shade, 0, 1) * 255);
+      img.data[i] = Math.round(shade * 255);
+      img.data[i + 1] = Math.round(clamp(shade * 0.97 + 0.02, 0, 1) * 255);
+      img.data[i + 2] = Math.round(clamp(shade * 0.92 + 0.05, 0, 1) * 255);
       img.data[i + 3] = Math.round(alpha * 255);
     }
   }
@@ -153,7 +212,7 @@ export function createMistTexture(size = 128, seed = 4): THREE.CanvasTexture {
 }
 
 /** Draw the instrument panel texture for the cockpit (updated at low frequency). */
-export function createCockpitPanelCanvas(): { canvas: HTMLCanvasElement; redraw: (data: { speed: number; alt: number; hdg: number; pitch: number; roll: number; vs: number; throttle: number }) => void } {
+export function createCockpitPanelCanvas(panelLabel = 'SKYBOUND S-1'): { canvas: HTMLCanvasElement; redraw: (data: { speed: number; alt: number; hdg: number; pitch: number; roll: number; vs: number; throttle: number }) => void } {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 300;
@@ -238,7 +297,7 @@ export function createCockpitPanelCanvas(): { canvas: HTMLCanvasElement; redraw:
     ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.strokeRect(360, 248, 304, 34);
     ctx.fillStyle = d.throttle > 0.85 ? '#ffb84d' : '#6fe3b0';
     ctx.font = '600 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(d.throttle > 0.85 ? 'BOOST · 加力' : 'SKYBOUND S-1 · CRUISE', 512, 271);
+    ctx.fillText(d.throttle > 0.85 ? `${panelLabel} · 加力` : `${panelLabel} · 巡航`, 512, 271);
     ctx.fillStyle = '#3c4a5a';
     ctx.fillRect(1010, 26, 6, 248 - 52);
   };

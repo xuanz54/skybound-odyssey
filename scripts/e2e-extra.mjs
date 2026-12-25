@@ -266,7 +266,7 @@ try {
   await page.waitForSelector('#pause-screen.open', { timeout: 5000 });
   await sleep(450);
   await page.click('#btn-resume');
-  await sleep(4200);
+  await sleep(10000); // let the residual snow particles from the previous weather fade out
   report.nightClear = await hud();
   report.nightClearShot = await shot(page, 'extra-10-night-clear.png');
   log('D night clear:', JSON.stringify({ time: report.nightClear.time, wx: report.nightClear.weather, region: report.nightClear.region, fps: report.nightClear.fps }));
